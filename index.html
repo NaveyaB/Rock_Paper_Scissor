@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Turbo Retro Racer</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <style>
+        body {
+            text-align: center;
+            background: #222;
+            font-family: 'Courier New', Courier, monospace;
+            margin: 0;
+            overflow: hidden;
+            color: white;
+        }
+        canvas {
+            background: #444;
+            display: block;
+            margin: 10px auto;
+            border: 4px solid #fff;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            max-width: 90vw;
+            max-height: 70vh;
+        }
+        .stats {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            font-size: 20px;
+            padding: 10px;
+            background: #111;
+        }
+        .controls { margin-top: 10px; }
+        button {
+            padding: 20px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            background: #444;
+            color: white;
+            border: 2px solid #fff;
+            border-radius: 8px;
+            touch-action: manipulation;
+        }
+        button:active { background: #666; }
+        .speed-text { color: #ffcc00; }
+
+        /* Restart button */
+        #restartBtn {
+            display: none;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="stats">
+        <div>Score: <span id="score">0</span></div>
+        <div>Speed: <span id="speed" class="speed-text">1x</span></div>
+    </div>
+    
+    <canvas id="gameCanvas" width="300" height="500"></canvas>
+
+    <div class="controls">
+        <button id="leftBtn">LEFT</button>
+        <button id="rightBtn">RIGHT</button><br><br>
+        <button id="restartBtn">RESTART</button>
+    </div>
+
+<script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const scoreElement = document.getElementById("score");
+    const speedElement = document.getElementById("speed");
+    const restartBtn = document.getElementById("restartBtn");
+
+    const BASE_SPEED = 5;
+    const SPEED_INCREMENT = 0.3;
+    
+    let score = 0;
+    let gameActive = true;
+    let currentSpeed = BASE_SPEED;
+    let roadOffset = 0;
+    
+    const player = {
+        width: 40,
+        height: 70,
+        x: 130,
+        y: 400,
+        color: "#ff3333"
+    };
+
+    let enemies = [];
+    let moveLeft = false;
+    let moveRight = false;
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowLeft") moveLeft = true;
+        if (e.key === "ArrowRight") moveRight = true;
+    });
+    document.addEventListener("keyup", (e) => {
+        if (e.key === "ArrowLeft") moveLeft = false;
+        if (e.key === "ArrowRight") moveRight = false;
+    });
+
+    const lBtn = document.getElementById("leftBtn");
+    const rBtn = document.getElementById("rightBtn");
+
+    lBtn.onpointerdown = () => moveLeft = true;
+    lBtn.onpointerup = () => moveLeft = false;
+    rBtn.onpointerdown = () => moveRight = true;
+    rBtn.onpointerup = () => moveRight = false;
+
+    restartBtn.onclick = () => location.reload();
+
+    function spawnEnemy() {
+        const lanes = [30, 130, 230];
+        const randomLane = lanes[Math.floor(Math.random() * lanes.length)];
+        
+        if (enemies.length > 0) {
+            let lastEnemy = enemies[enemies.length - 1];
+            if (lastEnemy.y < 150) return; 
+        }
+
+        enemies.push({
+            x: randomLane,
+            y: -100,
+            width: 40,
+            height: 70,
+            color: `hsl(${Math.random() * 360}, 70%, 50%)`
+        });
+    }
+
+    function drawCar(car, isPlayer = false) {
+        ctx.fillStyle = "rgba(0,0,0,0.3)";
+        ctx.fillRect(car.x + 3, car.y + 3, car.width, car.height);
+
+        ctx.fillStyle = car.color;
+        ctx.fillRect(car.x, car.y, car.width, car.height);
+        
+        ctx.fillStyle = "rgba(255,255,255,0.4)";
+        ctx.fillRect(car.x + 5, car.y + 15, car.width - 10, 20);
+        
+        ctx.fillStyle = isPlayer ? "#fff" : "#ffaa00";
+        ctx.fillRect(car.x + 5, car.y, 10, 5);
+        ctx.fillRect(car.x + car.width - 15, car.y, 10, 5);
+
+        ctx.fillStyle = "#000";
+        ctx.fillRect(car.x - 4, car.y + 10, 4, 15);
+        ctx.fillRect(car.x + car.width, car.y + 10, 4, 15);
+        ctx.fillRect(car.x - 4, car.y + 45, 4, 15);
+        ctx.fillRect(car.x + car.width, car.y + 45, 4, 15);
+    }
+
+    function drawRoad() {
+        ctx.fillStyle = "#444";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        roadOffset += currentSpeed;
+        if (roadOffset > 40) roadOffset = 0;
+
+        ctx.strokeStyle = "#fff";
+        ctx.setLineDash([20, 20]);
+        ctx.lineDashOffset = -roadOffset;
+        ctx.lineWidth = 4;
+        
+        ctx.beginPath();
+        ctx.moveTo(100, 0); ctx.lineTo(100, canvas.height);
+        ctx.moveTo(200, 0); ctx.lineTo(200, canvas.height);
+        ctx.stroke();
+
+        ctx.fillStyle = "#2e7d32";
+        ctx.fillRect(0, 0, 10, canvas.height);
+        ctx.fillRect(canvas.width - 10, 0, 10, canvas.height);
+    }
+
+    function update() {
+        if (!gameActive) return;
+
+        if (moveLeft && player.x > 15) player.x -= 6;
+        if (moveRight && player.x < canvas.width - player.width - 15) player.x += 6;
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            enemies[i].y += currentSpeed;
+
+            if (
+                player.x < enemies[i].x + enemies[i].width &&
+                player.x + player.width > enemies[i].x &&
+                player.y < enemies[i].y + enemies[i].height &&
+                player.y + player.height > enemies[i].y
+            ) {
+                gameOver();
+            }
+
+            if (enemies[i].y > canvas.height) {
+                enemies.splice(i, 1);
+                score++;
+                currentSpeed = BASE_SPEED + (score * SPEED_INCREMENT);
+                scoreElement.innerText = score;
+                speedElement.innerText = (currentSpeed / BASE_SPEED).toFixed(1) + "x";
+            }
+        }
+
+        let spawnChance = 0.02 + (score * 0.001);
+        if (Math.random() < Math.min(spawnChance, 0.05)) {
+            spawnEnemy();
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawRoad();
+        drawCar(player, true);
+        enemies.forEach(enemy => drawCar(enemy));
+    }
+
+    function gameOver() {
+        gameActive = false;
+        restartBtn.style.display = "inline-block";
+
+        ctx.fillStyle = "rgba(0,0,0,0.7)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "white";
+        ctx.font = "30px Arial";
+        ctx.fillText("CRASHED!", 75, 200);
+        ctx.font = "20px Arial";
+        ctx.fillText("Final Score: " + score, 85, 240);
+    }
+
+    function gameLoop() {
+        update();
+        draw();
+        if (gameActive) requestAnimationFrame(gameLoop);
+    }
+
+    gameLoop();
+</script>
+</body>
+</html>
